@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Voice-Activated Library Shelf</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #2c3e50;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 450px; /* Landscape mobile view */
+            height: 100vh;
+            max-height: 350px; /* Landscape aspect ratio */
+            background: #ecf0f1;
+            border-radius: 20px;
+            padding: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Header Section */
+        .header {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            color: #34495e;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .voice-icon {
+            width: 40px;
+            height: 40px;
+            background: #3498db;
+            border-radius: 50%;
+            margin: 0 auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .voice-icon svg {
+            width: 24px;
+            height: 24px;
+            fill: white;
+        }
+
+        .voice-icon.listening {
+            background: #e74c3c;
+            transform: scale(1.1);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(231, 76, 60, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+        }
+
+        .status-text {
+            font-size: 0.7rem;
+            color: #7f8c8d;
+            margin-top: 3px;
+            min-height: 16px;
+        }
+
+        /* Bookshelf Container */
+        .shelf-container {
+            flex: 1;
+            position: relative;
+            overflow-x: auto;
+            overflow-y: hidden;
+            white-space: nowrap;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            margin: 5px 0;
+            padding-bottom: 5px;
+            scrollbar-width: none; /* Firefox */
+            -ms-overflow-style: none; /* IE/Edge */
+        }
+
+        .shelf-container::-webkit-scrollbar {
+            display: none; /* Chrome/Safari/Opera */
+        }
+
+        .shelf {
+            display: inline-flex;
+            height: 100%;
+            align-items: flex-end;
+            position: relative;
+            padding: 0 5px;
+        }
+
+        /* LED Strip - passes below all books */
+        .led-strip {
+            position: absolute;
+            bottom: 22px; /* Just above the shelf base */
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: #95a5a6;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        .led-strip::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, #2ecc71, transparent);
+            opacity: 0.3;
+        }
+
+        /* Individual LED for each book */
+        .led {
+            position: absolute;
+            top: -8px;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #7f8c8d;
+            transform: translateX(-50%);
+            transition: background-color 0.3s ease, box-shadow 0.3s ease;
+            z-index: 3;
+        }
+
+        .led.active {
+            background: #2ecc71;
+            box-shadow: 0 0 10px #2ecc71;
+        }
+
+        /* Book styling */
+        .book {
+            width: 35px;
+            height: 80px;
+            background: #e74c3c;
+            margin: 0 3px;
+            border-radius: 3px 3px 0 0;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.2s;
+            display: inline-flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            align-items: center;
+            padding-bottom: 5px;
+            font-size: 0.6rem;
+            color: white;
+            text-align: center;
+            word-break: break-word;
+            white-space: normal;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .book:nth-child(even) {
+            background: #3498db;
+        }
+
+        .book:nth-child(3n) {
+            background: #f39c12;
+        }
+
+        .book:nth-child(5n) {
+            background: #9b59b6;
+        }
+
+        .book:hover {
+            transform: translateY(-2px);
+        }
+
+        .book-label {
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Shelf base (the actual wooden shelf) */
+        .shelf-base {
+            position: absolute;
+            bottom: 15px;
+            left: 0;
+            width: 100%;
+            height: 10px;
+            background: #8B4513;
+            border-radius: 2px;
+            z-index: 1;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        /* Scroll controller */
+        .scroll-controller {
+            display: flex;
+            align-items: center;
+            margin-top: 5px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .scroll-button {
+            width: 40px;
+            height: 40px;
+            background: #34495e;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+            touch-action: none;
+        }
+
+        .scroll-button svg {
+            width: 24px;
+            height: 24px;
+            fill: white;
+            transform: rotate(90deg); /* Arrow points right initially */
+        }
+
+        .scroll-button.active-scroll {
+            background: #e67e22;
+            transform: scale(1.1);
+        }
+
+        .scroll-button.blocked {
+            background: #95a5a6;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+
+        .scroll-track {
+            flex: 1;
+            height: 4px;
+            background: #bdc3c7;
+            margin-left: 10px;
+            border-radius: 2px;
+            position: relative;
+        }
+
+        .scroll-progress {
+            width: 0%;
+            height: 100%;
+            background: #3498db;
+            border-radius: 2px;
+            transition: width 0.1s linear;
+        }
+
+        /* Book titles array - we'll use this for voice recognition */
+        .hidden-titles {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header with title and voice icon -->
+        <div class="header">
+            <h1>📚 WHAT DO YOU WANT TO READ?</h1>
+            <div class="voice-icon" id="voiceIcon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.49 6-3.31 6-6.72h-1.7z"/>
+                </svg>
+            </div>
+            <div class="status-text" id="status">Tap mic & say a book title</div>
+        </div>
+
+        <!-- Bookshelf with LED strip -->
+        <div class="shelf-container" id="shelfContainer">
+            <div class="shelf" id="shelf">
+                <!-- LED strip background -->
+                <div class="led-strip"></div>
+                <!-- Books will be inserted here by JavaScript -->
+                <!-- Shelf base -->
+                <div class="shelf-base"></div>
+            </div>
+        </div>
+
+        <!-- Scroll controller -->
+        <div class="scroll-controller">
+            <div class="scroll-button" id="scrollButton">
+                <svg viewBox="0 0 24 24">
+                    <path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/>
+                </svg>
+            </div>
+            <div class="scroll-track">
+                <div class="scroll-progress" id="scrollProgress"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Book database
+        const bookTitles = [
+            "Harry Potter", "Lord of the Rings", "The Hobbit", "1984", 
+            "Pride and Prejudice", "The Great Gatsby", "Moby Dick", 
+            "War and Peace", "The Catcher in the Rye", "To Kill a Mockingbird",
+            "Brave New World", "The Odyssey", "Jane Eyre", "Wuthering Heights",
+            "The Chronicles of Narnia", "The Da Vinci Code", "Angels and Demons",
+            "The Alchemist", "The Little Prince", "The Kite Runner"
+        ];
+
+        // State variables
+        let selectedBook = null;
+        let isListening = false;
+        let isScrolling = false;
+        let scrollStartX = 0;
+        let scrollStartPosition = 0;
+        let blockScrollUntil = 0;
+        let recognition = null;
+        let scrollInterval = null;
+
+        // DOM elements
+        const shelfContainer = document.getElementById('shelfContainer');
+        const shelf = document.getElementById('shelf');
+        const voiceIcon = document.getElementById('voiceIcon');
+        const statusText = document.getElementById('status');
+        const scrollButton = document.getElementById('scrollButton');
+        const scrollProgress = document.getElementById('scrollProgress');
+
+        // Initialize the shelf with books
+        function initializeShelf() {
+            shelf.innerHTML = '<div class="led-strip"></div>'; // Clear and add LED strip
+            
+            bookTitles.forEach((title, index) => {
+                const book = document.createElement('div');
+                book.className = 'book';
+                book.setAttribute('data-book-id', index);
+                book.setAttribute('data-book-title', title.toLowerCase());
+                
+                // Add LED for this book
+                const led = document.createElement('div');
+                led.className = 'led';
+                led.setAttribute('data-led-for', index);
+                book.appendChild(led);
+                
+                // Add book label
+                const label = document.createElement('span');
+                label.className = 'book-label';
+                label.textContent = title.substring(0, 10) + (title.length > 10 ? '...' : '');
+                book.appendChild(label);
+                
+                shelf.appendChild(book);
+            });
+            
+            // Add shelf base at the end
+            const shelfBase = document.createElement('div');
+            shelfBase.className = 'shelf-base';
+            shelf.appendChild(shelfBase);
+            
+            // Position LEDs correctly after books are placed
+            positionLEDs();
+        }
+
+        // Position each LED above its book
+        function positionLEDs() {
+            const books = document.querySelectorAll('.book');
+            books.forEach(book => {
+                const led = book.querySelector('.led');
+                if (led) {
+                    // Position LED above the book
+                    led.style.left = '50%';
+                    led.style.top = '-8px';
+                }
+            });
+        }
+
+        // Voice recognition setup
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                voiceIcon.classList.add('listening');
+                statusText.textContent = 'Listening...';
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                voiceIcon.classList.remove('listening');
+                if (!selectedBook) {
+                    statusText.textContent = 'Tap mic & say a book title';
+                }
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript.toLowerCase().trim();
+                statusText.textContent = `You said: "${transcript}"`;
+                
+                // Find matching book
+                findAndLightBook(transcript);
+            };
+
+            recognition.onerror = (event) => {
+                statusText.textContent = 'Error: ' + event.error;
+                voiceIcon.classList.remove('listening');
+                isListening = false;
+            };
+        } else {
+            statusText.textContent = 'Voice not supported';
+            voiceIcon.style.opacity = '0.5';
+            voiceIcon.style.pointerEvents = 'none';
+        }
+
+        // Find book by title and light its LED
+        function findAndLightBook(spokenText) {
+            // Reset all LEDs
+            document.querySelectorAll('.led').forEach(led => {
+                led.classList.remove('active');
+            });
+            
+            // Try to find a match
+            let foundIndex = -1;
+            
+            // Check for exact match first
+            for (let i = 0; i < bookTitles.length; i++) {
+                if (bookTitles[i].toLowerCase() === spokenText) {
+                    foundIndex = i;
+                    break;
+                }
+            }
+            
+            // If no exact match, try partial match
+            if (foundIndex === -1) {
+                for (let i = 0; i < bookTitles.length; i++) {
+                    if (bookTitles[i].toLowerCase().includes(spokenText) || 
+                        spokenText.includes(bookTitles[i].toLowerCase())) {
+                        foundIndex = i;
+                        break;
+                    }
+                }
+            }
+            
+            if (foundIndex !== -1) {
+                selectedBook = foundIndex;
+                const targetLed = document.querySelector(`.book[data-book-id="${foundIndex}"] .led`);
+                if (targetLed) {
+                    targetLed.classList.add('active');
+                    statusText.textContent = `✅ Found: ${bookTitles[foundIndex]}`;
+                    
+                    // Auto-scroll to the book (optional)
+                    const bookElement = document.querySelector(`.book[data-book-id="${foundIndex}"]`);
+                    if (bookElement) {
+                        bookElement.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                    }
+                }
+            } else {
+                statusText.textContent = '❌ Book not found';
+                selectedBook = null;
+            }
+        }
+
+        // Scroll button functionality
+        scrollButton.addEventListener('mousedown', startScrolling);
+        scrollButton.addEventListener('touchstart', startScrolling, { passive: false });
+        
+        document.addEventListener('mousemove', handleScroll);
+        document.addEventListener('touchmove', handleScroll, { passive: false });
+        
+        document.addEventListener('mouseup', stopScrolling);
+        document.addEventListener('touchend', stopScrolling);
+        document.addEventListener('mouseleave', stopScrolling); // In case mouse leaves window
+
+        function startScrolling(e) {
+            e.preventDefault();
+            
+            // Check if scrolling is blocked
+            if (Date.now() < blockScrollUntil) {
+                statusText.textContent = `⏳ Wait ${Math.ceil((blockScrollUntil - Date.now())/1000)}s`;
+                return;
+            }
+            
+            isScrolling = true;
+            scrollButton.classList.add('active-scroll');
+            
+            // Get start position
+            if (e.type === 'mousedown') {
+                scrollStartX = e.clientX;
+            } else {
+                scrollStartX = e.touches[0].clientX;
+            }
+            
+            scrollStartPosition = shelfContainer.scrollLeft;
+        }
+
+        function handleScroll(e) {
+            if (!isScrolling || Date.now() < blockScrollUntil) {
+                if (Date.now() < blockScrollUntil) {
+                    // If blocked, don't scroll
+                    e.preventDefault();
+                }
+                return;
+            }
+            
+            e.preventDefault();
+            
+            let currentX;
+            if (e.type === 'mousemove') {
+                currentX = e.clientX;
+            } else {
+                currentX = e.touches[0].clientX;
+            }
+            
+            // Calculate delta and new scroll position
+            const deltaX = currentX - scrollStartX;
+            const maxScroll = shelfContainer.scrollWidth - shelfContainer.clientWidth;
+            let newScrollLeft = scrollStartPosition + deltaX * 2; // Multiply for sensitivity
+            
+            // Constrain scroll position
+            newScrollLeft = Math.max(0, Math.min(maxScroll, newScrollLeft));
+            
+            // Apply scroll
+            shelfContainer.scrollLeft = newScrollLeft;
+            
+            // Update progress bar
+            const scrollPercent = (newScrollLeft / maxScroll) * 100;
+            scrollProgress.style.width = scrollPercent + '%';
+            
+            // Check if we've reached the selected book
+            if (selectedBook !== null) {
+                const bookElement = document.querySelector(`.book[data-book-id="${selectedBook}"]`);
+                if (bookElement) {
+                    const bookLeft = bookElement.offsetLeft;
+                    const bookRight = bookLeft + bookElement.offsetWidth;
+                    const containerLeft = shelfContainer.scrollLeft;
+                    const containerRight = containerLeft + shelfContainer.clientWidth;
+                    
+                    // Check if book is in the middle of view
+                    if (bookLeft >= containerLeft + 20 && bookRight <= containerRight - 20) {
+                        // Found the book, block scrolling
+                        blockScrollUntil = Date.now() + 5000; // 5 seconds
+                        scrollButton.classList.add('blocked');
+                        statusText.textContent = `📍 Found ${bookTitles[selectedBook]}`;
+                        
+                        // Reset after 5 seconds
+                        setTimeout(() => {
+                            blockScrollUntil = 0;
+                            scrollButton.classList.remove('blocked');
+                            
+                            // Return scroll button to original position (left)
+                            shelfContainer.scrollTo({
+                                left: 0,
+                                behavior: 'smooth'
+                            });
+                            
+                            // Update progress bar
+                            setTimeout(() => {
+                                const maxScroll = shelfContainer.scrollWidth - shelfContainer.clientWidth;
+                                const scrollPercent = (shelfContainer.scrollLeft / maxScroll) * 100;
+                                scrollProgress.style.width = scrollPercent + '%';
+                            }, 500);
+                            
+                            statusText.textContent = 'Tap mic & say a book title';
+                        }, 5000);
+                        
+                        stopScrolling();
+                    }
+                }
+            }
+        }
+
+        function stopScrolling() {
+            isScrolling = false;
+            scrollButton.classList.remove('active-scroll');
+        }
+
+        // Voice icon click handler
+        voiceIcon.addEventListener('click', () => {
+            if (recognition && !isListening) {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    statusText.textContent = 'Voice recognition error';
+                }
+            } else if (recognition && isListening) {
+                recognition.stop();
+            }
+        });
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            positionLEDs();
+            
+            // Reset scroll progress
+            const maxScroll = shelfContainer.scrollWidth - shelfContainer.clientWidth;
+            const scrollPercent = (shelfContainer.scrollLeft / maxScroll) * 100;
+            scrollProgress.style.width = scrollPercent + '%';
+        });
+
+        // Initialize
+        initializeShelf();
+        
+        // Initial progress update
+        setTimeout(() => {
+            const maxScroll = shelfContainer.scrollWidth - shelfContainer.clientWidth;
+            const scrollPercent = (shelfContainer.scrollLeft / maxScroll) * 100;
+            scrollProgress.style.width = scrollPercent + '%';
+        }, 100);
+    </script>
+</body>
+</html>
